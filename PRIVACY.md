@@ -12,7 +12,7 @@ The extension does not request access to website contents, tab URLs, page titles
 
 ## Collection, sharing, and retention
 
-The extension does not collect, upload, sell, or share user data. It does not send network requests. It does not maintain a log of browsing activity or save tab identifiers. It saves only the last valid district limit and a boolean acknowledgement that its one-time notification has been attempted. The acknowledgement prevents repeated student notices across browser restarts and extension updates. This information remains local to the Chrome profile and is removed when the extension/profile data is removed. No sync storage is used. Diagnostic errors may be visible locally in Chrome's extension service worker console; the extension does not upload them.
+The extension does not collect, upload, sell, or share user data. It does not send network requests. It does not maintain a log of browsing activity or save tab identifiers. It saves only the last valid district limit and a boolean acknowledgement that its one-time notification has been attempted. The acknowledgement prevents repeated notices during the same user/browser session, including background-worker restarts and extension updates. It resets when the Chrome profile starts a new session, such as a new Chromebook sign-in or full browser restart. This information remains local to the Chrome profile and is removed when the extension/profile data is removed. No sync storage is used. Diagnostic errors may be visible locally in Chrome's extension service worker console; the extension does not upload them.
 
 Chrome, Google Workspace, GitHub, and your organization may process information independently under their own policies. This policy describes only the extension's behavior.
 

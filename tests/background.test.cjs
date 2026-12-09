@@ -320,7 +320,7 @@ test("a failed cache write does not replace a valid current managed limit", asyn
   assert.equal((await b.diagnostics()).maxTabs, 7);
 });
 
-test("notice appears only after blocking, once across bursts, restarts, updates, and policy changes", async () => {
+test("notice appears only after blocking, once across bursts, worker wakes, updates, and policy changes", async () => {
   const b = browser({ policy: { MaxTabs: 3 }, count: 2 });
   await b.idle();
   await b.open();
@@ -334,13 +334,57 @@ test("notice appears only after blocking, once across bursts, restarts, updates,
   assert.equal(notice.silent, true);
   assert.equal(notice.requireInteraction, false);
   b.startWorker();
-  await b.chrome.runtime.onStartup.emit();
   await b.chrome.runtime.onInstalled.emit({ reason: "update" });
   await b.open();
   await b.setPolicy({ MaxTabs: 1 });
   await b.open();
   assert.equal(b.state.notifications.length, 1);
   assert.equal(b.state.notificationAttempts, 1);
+});
+
+test("a new user/browser session permits one new notice and preserves the saved district limit", async () => {
+  const b = browser({ policy: { MaxTabs: 7 }, count: 7 });
+  await b.open();
+  assert.equal(b.state.notifications.length, 1);
+  assert.equal(b.state.local.lastKnownMaxTabs, 7);
+  b.state.readError = true;
+  b.startWorker();
+  await b.chrome.runtime.onStartup.emit();
+  assert.equal(b.state.local.lastKnownMaxTabs, 7);
+  assert.equal(b.state.local.limitNoticeShown, undefined);
+  await b.open();
+  await b.open();
+  assert.equal(b.state.notifications.length, 2);
+  b.startWorker();
+  await b.open();
+  assert.equal(b.state.notifications.length, 2);
+  assert.equal(b.state.tabs.length, 7);
+  b.startWorker();
+  await b.chrome.runtime.onStartup.emit();
+  await b.open();
+  assert.equal(b.state.notifications.length, 3);
+});
+
+test("upgrading from the profile-wide notice resets it at the next user session", async () => {
+  const b = browser({ policy: { MaxTabs: 1 }, count: 1, local: { limitNoticeShown: true } });
+  await b.chrome.runtime.onInstalled.emit({ reason: "update" });
+  await b.open();
+  assert.equal(b.state.notifications.length, 0);
+  b.startWorker();
+  await b.chrome.runtime.onStartup.emit();
+  await b.open();
+  assert.equal(b.state.notifications.length, 1);
+});
+
+test("a failed session reset suppresses notices without interrupting tab enforcement", async () => {
+  const b = browser({ policy: { MaxTabs: 1 }, count: 1, local: { limitNoticeShown: true, lastKnownMaxTabs: 1 } });
+  await b.idle();
+  b.state.localWriteError = true;
+  await b.chrome.runtime.onStartup.emit();
+  await b.open();
+  assert.equal(b.state.notifications.length, 0);
+  assert.equal(b.state.tabs.length, 1);
+  assert.equal(b.state.local.lastKnownMaxTabs, 1);
 });
 
 test("notification failure cannot stop enforcement or cause repeated notification attempts", async () => {

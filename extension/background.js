@@ -83,9 +83,22 @@ async function refreshPolicy() {
   await showPolicy();
 }
 
+async function startUserSession() {
+  // onStartup runs when the Chrome profile starts a new browser/sign-in
+  // session, not when this service worker merely wakes up.
+  try {
+    await chrome.storage.local.remove(NOTICE_KEY);
+    noticeShown = false;
+  } catch (error) {
+    noticeShown = true;
+    console.error("HSD Tab Limit: could not reset session notice", error);
+  }
+  await refreshPolicy();
+}
+
 async function explainLimitOnce() {
-  // Persistent per-profile acknowledgement: no repeat on subsequent attempts,
-  // worker wakes, browser restarts, extension updates, or policy changes.
+  // Acknowledgement lasts for this user/browser session. Only onStartup resets
+  // it; worker wakes, extension updates, and policy changes do not.
   if (noticeShown || !savedStateLoaded) return;
   noticeShown = true;
   try {
@@ -134,7 +147,7 @@ chrome.storage.onChanged.addListener((_changes, areaName) => {
   if (areaName === "managed") return enqueue(refreshPolicy);
 });
 chrome.runtime.onInstalled.addListener(() => enqueue(refreshPolicy));
-chrome.runtime.onStartup.addListener(() => enqueue(refreshPolicy));
+chrome.runtime.onStartup.addListener(() => enqueue(startUserSession));
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id || message?.type !== "getDiagnostics") return false;
   enqueue(async () => {

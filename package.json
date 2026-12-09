@@ -1,6 +1,6 @@
 {
   "name": "hsd-tab-limit",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Managed ChromeOS tab limiter, with no build dependencies.",
   "scripts": {

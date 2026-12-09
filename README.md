@@ -30,7 +30,7 @@ Choose **Force install**, then set **Policy for extensions** to:
 
 Change `10` to the desired positive integer. Save and test on a pilot Chromebook. No Web Store submission, screenshots, or developer account is needed for this custom URL route. Packaging is already handled in the release files.
 
-[Full deployment instructions](deployment/GOOGLE-ADMIN.md) · [Copyable Admin Console values](deployment/admin-console-values.txt) · [Release files](https://github.com/jcygan-HSD5/TabLimitExt/releases/tag/v1.1.0) · [Privacy policy](PRIVACY.md).
+[Full deployment instructions](deployment/GOOGLE-ADMIN.md) · [Copyable Admin Console values](deployment/admin-console-values.txt) · [Release files](https://github.com/jcygan-HSD5/TabLimitExt/releases/tag/v1.1.1) · [Privacy policy](PRIVACY.md).
 
 ## Behavior
 
@@ -40,7 +40,7 @@ Change `10` to the desired positive integer. Save and test on a pilot Chromebook
 - When the limit is exceeded, the newly created tab closes. It can briefly appear because Chrome reports creation after it happens. This also applies to duplicated tabs, restored tabs reported as newly created, and tabs opened by websites.
 - Installing, reloading, restarting, or lowering the policy does **not** automatically close already-open tabs. If the profile already has 15 tabs and the new limit is 10, those 15 remain; new tabs close until the count is below 10.
 - The toolbar badge shows the configured **limit**, not the current count. Click **HSD Tab Limit** in Chrome’s extensions menu (the puzzle-piece icon), or click its pinned toolbar icon, to open a read-only diagnostic popup. It shows current tabs, district limit, policy source, and installed version. GoGuardian may impose a lower classroom limit.
-- The first successfully blocked new-tab attempt triggers one silent notification explaining the district’s performance limit. A local per-profile acknowledgement prevents repeats on later attempts, browser restarts, extension updates, and policy changes. No notification appears merely from opening the diagnostic popup.
+- The first successfully blocked new-tab attempt triggers one silent notification explaining the district’s performance limit. The acknowledgement resets at the next Chrome profile startup: a new Chromebook sign-in or full Chrome browser restart. Repeated attempts, background-worker wakes, extension updates, and policy changes within the same user session do not repeat it. Closing/reopening a window while Chrome keeps running does not start a new session; a GoGuardian class/Scene change does not reset it either. No notification appears merely from opening the diagnostic popup.
 - Managed policy changes apply as Chrome delivers them. Each new-tab check reads policy again, including after the background worker wakes up.
 
 The cap is per Chrome profile rather than a device-wide total across separate users, browsers, Android apps, or Linux apps. Incognito tabs are accessible only when the extension is allowed in Incognito. Configure your organization's Incognito/guest sessions so the intended browsing sessions are covered. Regular-profile force-installation alone does not grant Incognito access.
@@ -68,7 +68,7 @@ For updates, keep the same key, increment the version, update `deployment/admin-
 
 ## Privacy and validation
 
-The `storage` permission reads managed policy and saves the last valid district limit and a one-time notification acknowledgement locally. The `notifications` permission displays that single district notice. There are no host permissions, content scripts, browsing-history access, analytics, remote requests, or externally loaded executable code. Chrome's Tabs API counts and closes tabs without requesting the broader `tabs` permission that exposes sensitive metadata. Tab identifiers/counts are processed locally in memory; only the saved district limit and notification acknowledgement persist locally. See [PRIVACY.md](PRIVACY.md).
+The `storage` permission reads managed policy and saves the last valid district limit and a current-session notification acknowledgement locally. The `notifications` permission displays that single district notice. There are no host permissions, content scripts, browsing-history access, analytics, remote requests, or externally loaded executable code. Chrome's Tabs API counts and closes tabs without requesting the broader `tabs` permission that exposes sensitive metadata. Tab identifiers/counts are processed locally in memory; only the saved district limit and notification acknowledgement persist locally. See [PRIVACY.md](PRIVACY.md).
 
 Automated tests cover shared limits, rapid concurrent openings, worker startup, persistent policy fallback, one-time notification suppression, read-only diagnostics, managed policy changes, invalid settings, and API failures. Package checks verify identity, signature, archive integrity, and update metadata. Managed Chromebook installation and policy delivery still need a pilot; releasing the files does not change your Google tenant.
 

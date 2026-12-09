@@ -12,7 +12,7 @@ async function popup(response, reject = false) {
   const context = vm.createContext({
     document: { getElementById: (id) => elements[id] },
     chrome: { runtime: {
-      getManifest: () => ({ version: "1.1.0" }),
+      getManifest: () => ({ version: "1.1.1" }),
       async sendMessage(message) {
         assert.equal(message.type, "getDiagnostics");
         if (reject) throw new Error("Background unavailable");
@@ -31,7 +31,7 @@ test("popup labels the district cap separately from current tabs", async () => {
   assert.equal(ui["open-tabs"].textContent, "4");
   assert.equal(ui["district-limit"].textContent, "7");
   assert.equal(ui["policy-source"].textContent, "Administrator policy");
-  assert.equal(ui.version.textContent, "1.1.0");
+  assert.equal(ui.version.textContent, "1.1.1");
 });
 
 test("popup explains cached policy and default fallback accurately", async () => {
