@@ -1,10 +1,12 @@
 {
   "manifest_version": 3,
   "name": "In-House Tab Limit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Limits open tabs across Chrome windows using an administrator-managed tab limit.",
   "minimum_chrome_version": "102",
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "background": {
     "service_worker": "background.js"
   },
@@ -20,5 +22,7 @@
   },
   "action": {
     "default_title": "In-House Tab Limit"
-  }
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlCQ0+qwe7++Zx8rxCyFyq1LVfsTVOCnWC5saDfZ67srTep2TNhNX0QYeLvwB2qrG+AuxyF5zElkr+2n1mIgDMn4FfsHenALkR8tkjcooRHNzACLl5YZasyL9MoheXN4xkCOgOk8boEgP6HghzSmh0HVC8qOVn/2vEoD7wYSryKbmjNaA/VF9Hv3HUfFjA926+BLdQ7y+XjFCUWQAe+Ltk8sDchHqDisqF8RREbDAeG7xBKfMVw+XpNVppplEUjo/iUwssw56EG0AVzz+9ezptPP0TtdkS3cTW5ZmELrG/rL9wGe7qHRMWxBeDb4jeht5wbkz1ZFSaBeFsLYXUYCqdQIDAQAB",
+  "update_url": "https://raw.githubusercontent.com/jcygan-HSD5/TabLimitExt/main/deployment/updates.xml"
 }

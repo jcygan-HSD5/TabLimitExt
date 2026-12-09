@@ -1,0 +1,4 @@
+Extension ID: mcolokmcdjehkkkjnhoanhndgkcackaf
+Custom update URL: https://raw.githubusercontent.com/jcygan-HSD5/TabLimitExt/main/deployment/updates.xml
+Installation policy: Force install
+Version: 1.0.1

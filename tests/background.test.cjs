@@ -4,10 +4,28 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const crypto = require("node:crypto");
 const { test } = require("node:test");
 
 const root = path.resolve(__dirname, "..");
 const source = fs.readFileSync(path.join(root, "extension/background.js"), "utf8");
+
+test("direct deployment ID, version, public key, and update manifest agree", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "extension/manifest.json")));
+  const config = JSON.parse(fs.readFileSync(path.join(root, "deployment/admin-console-values.json")));
+  const xml = fs.readFileSync(path.join(root, "deployment/updates.xml"), "utf8");
+  const publicKey = Buffer.from(manifest.key, "base64");
+  assert.equal(crypto.createPublicKey({ key: publicKey, type: "spki", format: "der" }).asymmetricKeyType, "rsa");
+  const id = crypto.createHash("sha256").update(publicKey).digest().subarray(0, 16)
+    .toString("hex").replace(/[0-9a-f]/g, (digit) => String.fromCharCode(97 + parseInt(digit, 16)));
+  assert.equal(config.extensionId, id);
+  assert.equal(config.updateUrl, manifest.update_url);
+  assert.equal(config.version, manifest.version);
+  assert.ok(xml.includes(`appid="${id}"`));
+  assert.ok(xml.includes(`version="${manifest.version}"`));
+  assert.ok(xml.includes(`codebase="${config.downloadUrl}"`));
+  assert.ok(config.downloadUrl.endsWith(`/v${manifest.version}/in-house-tab-limit-${manifest.version}.crx`));
+});
 
 function event() {
   const listeners = [];
