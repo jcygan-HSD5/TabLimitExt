@@ -8,11 +8,11 @@ const { test } = require("node:test");
 const source = fs.readFileSync(path.resolve(__dirname, "../extension/popup.js"), "utf8");
 
 async function popup(response, reject = false) {
-  const elements = Object.fromEntries(["status", "version", "open-tabs", "district-limit", "policy-source"].map((id) => [id, { textContent: "—" }]));
+  const elements = Object.fromEntries(["status", "version", "open-tabs", "district-limit", "policy-source", "device-scope", "scope-note"].map((id) => [id, { textContent: "—" }]));
   const context = vm.createContext({
     document: { getElementById: (id) => elements[id] },
     chrome: { runtime: {
-      getManifest: () => ({ version: "1.1.1" }),
+      getManifest: () => ({ version: "1.2.0" }),
       async sendMessage(message) {
         assert.equal(message.type, "getDiagnostics");
         if (reject) throw new Error("Background unavailable");
@@ -31,7 +31,20 @@ test("popup labels the district cap separately from current tabs", async () => {
   assert.equal(ui["open-tabs"].textContent, "4");
   assert.equal(ui["district-limit"].textContent, "7");
   assert.equal(ui["policy-source"].textContent, "Administrator policy");
-  assert.equal(ui.version.textContent, "1.1.1");
+  assert.equal(ui["device-scope"].textContent, "Managed ChromeOS");
+  assert.equal(ui.version.textContent, "1.2.0");
+});
+
+test("popup reports inactive devices without displaying a monitored count or applied cap", async () => {
+  for (const inactiveReason of ["other-platform", "unverified-device", "verification-unavailable"]) {
+    const ui = await popup({ active: false, inactiveReason });
+    assert.equal(ui["device-scope"].textContent, "Inactive");
+    assert.equal(ui["open-tabs"].textContent, "Not monitored");
+    assert.equal(ui["district-limit"].textContent, "Not applied");
+    assert.equal(ui["policy-source"].textContent, "Inactive");
+    assert.match(ui.status.textContent, /inactive/i);
+    assert.doesNotMatch(ui["scope-note"].textContent, /Counts all/);
+  }
 });
 
 test("popup explains cached policy and default fallback accurately", async () => {

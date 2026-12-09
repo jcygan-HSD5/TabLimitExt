@@ -10,6 +10,7 @@ let savedStateLoaded = false;
 let savedMaxTabs;
 let noticeShown = false;
 let work = Promise.resolve();
+let deviceCheck;
 
 function validLimit(value) {
   return Number.isInteger(value) && value >= 1 && value <= 2147483647;
@@ -21,6 +22,40 @@ function enqueue(task) {
     console.error("HSD Tab Limit:", error);
   });
   return work;
+}
+
+async function detectManagedChromeOS() {
+  try {
+    const platform = await chrome.runtime.getPlatformInfo();
+    if (platform.os !== "cros") return { active: false, reason: "other-platform" };
+    const attributes = chrome.enterprise?.deviceAttributes;
+    if (typeof attributes?.getDirectoryDeviceId !== "function") {
+      return { active: false, reason: "unverified-device" };
+    }
+    // Available only to policy-installed ChromeOS extensions. A nonempty ID
+    // confirms enrollment and an affiliated user. Never persist or expose it.
+    const deviceId = await attributes.getDirectoryDeviceId();
+    return typeof deviceId === "string" && deviceId.trim().length > 0
+      ? { active: true, reason: "managed-chromeos" }
+      : { active: false, reason: "unverified-device" };
+  } catch (error) {
+    console.error("HSD Tab Limit: device eligibility could not be verified", error);
+    return { active: false, reason: "verification-unavailable" };
+  }
+}
+
+async function deviceEligibility() {
+  // Cache only in this worker, never across devices or sessions. Retry API
+  // failures on the next event so a temporary outage can recover.
+  if (!deviceCheck) deviceCheck = detectManagedChromeOS();
+  const result = await deviceCheck;
+  if (result.reason === "verification-unavailable") deviceCheck = undefined;
+  return result;
+}
+
+async function showInactive() {
+  await chrome.action.setBadgeText({ text: "" });
+  await chrome.action.setTitle({ title: "HSD Tab Limit: inactive on this device. Click for diagnostics." });
 }
 
 async function restoreSavedState() {
@@ -79,11 +114,18 @@ async function showPolicy() {
 }
 
 async function refreshPolicy() {
+  const device = await deviceEligibility();
+  if (!device.active) {
+    await showInactive();
+    return device;
+  }
   await readPolicy();
   await showPolicy();
+  return device;
 }
 
 async function startUserSession() {
+  if (!(await deviceEligibility()).active) return refreshPolicy();
   // onStartup runs when the Chrome profile starts a new browser/sign-in
   // session, not when this service worker merely wakes up.
   try {
@@ -133,6 +175,7 @@ async function explainLimitOnce() {
 
 async function checkNewTab(tabId) {
   if (!Number.isInteger(tabId) || tabId < 0) return;
+  if (!(await deviceEligibility()).active) return;
   await readPolicy();
   const tabs = await chrome.tabs.query({});
   if (tabs.length <= maxTabs || !tabs.some((tab) => tab.id === tabId)) return;
@@ -152,9 +195,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id || message?.type !== "getDiagnostics") return false;
   enqueue(async () => {
     try {
-      await refreshPolicy();
+      const device = await refreshPolicy();
+      if (!device.active) {
+        sendResponse({ active: false, inactiveReason: device.reason, version: chrome.runtime.getManifest().version });
+        return;
+      }
       const tabs = await chrome.tabs.query({});
       sendResponse({
+        active: true,
         openTabs: tabs.length,
         maxTabs,
         policySource,

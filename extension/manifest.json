@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "HSD Tab Limit",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "HSD district-managed tab limits to help Chromebooks run smoothly.",
   "minimum_chrome_version": "102",
   "permissions": [
     "storage",
-    "notifications"
+    "notifications",
+    "enterprise.deviceAttributes"
   ],
   "background": {
     "service_worker": "background.js"

@@ -2,7 +2,9 @@
 
 Use **Add Chrome app or extension by ID → From a custom URL**. The package and update manifest are hosted publicly on GitHub. There is no Chrome Web Store submission, developer account, review, screenshot, or manual packaging step for this deployment.
 
-Existing installations retain the same extension ID, custom update URL, and `MaxTabs` policy. Version 1.1.1 corrects the district notification to once per user/browser session. The HSD name/colors, diagnostics, and saved district-policy fallback are retained. The added `notifications` permission is used for that notice.
+Existing installations retain the same extension ID, custom update URL, and `MaxTabs` policy. Version 1.2.0 restricts enforcement to verified managed ChromeOS devices. It adds `enterprise.deviceAttributes` for an in-memory enrollment/affiliation check. Windows, macOS, Linux, personal/unmanaged Chromebooks, and unverified ChromeOS sessions stay inactive. Existing HSD branding, per-user-session notices, and saved district limits are retained.
+
+The extension remains inert on an ineligible device even if the user account receives this installation policy or `MaxTabs` settings. The device directory ID used to verify enrollment is not saved, displayed, logged, or sent anywhere. If verification fails, no tab limit is applied; the diagnostic popup states that it is inactive. [Chrome documents the enrollment/affiliation API here](https://developer.chrome.com/docs/extensions/reference/api/enterprise/deviceAttributes?hl=en).
 
 ## Values to paste
 
@@ -47,11 +49,12 @@ Google documents adding an extension by ID with a custom URL in its [app and ext
 
 ## Check a pilot Chromebook
 
-1. Sign in as a user in the selected OU. At `chrome://policy`, click **Reload policies** and confirm this extension's `MaxTabs` value has no policy error. At `chrome://extensions`, confirm **HSD Tab Limit** version **1.1.1** is installed.
+1. Sign in as an affiliated school user in the selected OU on an enrolled district Chromebook. At `chrome://policy`, click **Reload policies** and confirm this extension's `MaxTabs` value has no policy error. At `chrome://extensions`, confirm **HSD Tab Limit** version **1.2.0** is installed.
 2. Start below the configured tab limit. Open tabs across multiple windows up to the limit; further new tabs should close. Close one tab and confirm one replacement can stay open.
-3. Click **HSD Tab Limit** in Chrome’s extensions menu (puzzle-piece icon) or its pinned toolbar icon. Confirm the read-only popup shows current tabs, district limit, policy source, and version.
+3. Click **HSD Tab Limit** in Chrome’s extensions menu (puzzle-piece icon) or its pinned toolbar icon. Confirm the read-only popup shows **Device scope: Managed ChromeOS**, current tabs, district limit, policy source, and version. If scope is inactive, check policy force-installation, device enrollment, user affiliation, and permission restrictions before expanding the rollout.
 4. On the first blocked new-tab attempt, confirm one silent district performance notice appears. Repeated attempts and background-worker wakes should not create another notice during that user session. Sign out/in on a Chromebook, or fully restart Chrome, and confirm the first blocked attempt in that new session can show one new notice. Closing/reopening only a window or changing GoGuardian classes/Scenes does not reset the notice. If the OS or Chrome has disabled notifications, enforcement still works.
 5. Change the policy number, save, and refresh policies. Verify the badge and new-tab behavior change.
+6. On Windows/macOS/Linux or a personal Chromebook where the extension is installed, confirm **Device scope: Inactive**, **District limit: Not applied**, no tab closures, and no district limit notices. A school-account sign-in alone must not activate it.
 
 Existing tabs remain when the extension is installed or the limit is lowered; new tabs close until the count is below the limit. Excess tabs may briefly appear before closing. Verify your organization's Incognito/guest session settings so the intended browsing sessions are covered. The cap applies per Chrome profile.
 
@@ -61,7 +64,7 @@ The automated suite and package/update checks are run before publishing. Managed
 
 ## Files and future updates
 
-The [v1.1.1 release](https://github.com/jcygan-HSD5/TabLimitExt/releases/tag/v1.1.1) contains the installable package, source ZIP, managed policy, and a handoff kit. You only need the ID, update URL, and policy JSON above for Admin Console.
+The [v1.2.0 release](https://github.com/jcygan-HSD5/TabLimitExt/releases/tag/v1.2.0) contains the installable package, source ZIP, managed policy, and a handoff kit. You only need the ID, update URL, and policy JSON above for Admin Console.
 
 `deployment/updates.xml` is the stable update endpoint. Future versions use the same extension ID and URL; increasing the manifest version, packaging with the same local key, uploading the new release, and updating the XML allows Chrome to receive updates. No Admin Console entry change is needed.
 

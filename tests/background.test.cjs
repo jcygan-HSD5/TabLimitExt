@@ -35,9 +35,15 @@ function event() {
   };
 }
 
-function browser({ policy = {}, count = 0, local = {} } = {}) {
+function browser({ policy = {}, count = 0, local = {}, platform = "cros", deviceId = "test-enrolled-device" } = {}) {
   const state = {
     policy,
+    platform,
+    deviceId,
+    deviceChecks: 0,
+    policyReads: 0,
+    tabQueries: 0,
+    localReads: 0,
     local: { ...local },
     notifications: [],
     notificationAttempts: 0,
@@ -53,6 +59,7 @@ function browser({ policy = {}, count = 0, local = {} } = {}) {
     storage: {
       managed: {
         async get(key) {
+          state.policyReads++;
           assert.equal(key, "MaxTabs");
           if (state.readError) throw new Error("Managed storage unavailable");
           return { ...state.policy };
@@ -60,6 +67,7 @@ function browser({ policy = {}, count = 0, local = {} } = {}) {
       },
       local: {
         async get() {
+          state.localReads++;
           if (state.localReadError) throw new Error("Local storage unavailable");
           return { ...state.local };
         },
@@ -77,6 +85,7 @@ function browser({ policy = {}, count = 0, local = {} } = {}) {
     tabs: {
       onCreated: event(),
       async query(query) {
+        state.tabQueries++;
         assert.equal(Object.keys(query).length, 0, "Count across every accessible window");
         if (state.queryError) throw new Error("Query failed");
         return state.tabs.map((tab) => ({ ...tab }));
@@ -106,9 +115,22 @@ function browser({ policy = {}, count = 0, local = {} } = {}) {
         callback(id);
       }
     },
+    enterprise: {
+      deviceAttributes: {
+        async getDirectoryDeviceId() {
+          state.deviceChecks++;
+          if (state.enrollmentError) throw new Error("Enrollment check unavailable");
+          return state.deviceId;
+        }
+      }
+    },
     runtime: {
       id: "mcolokmcdjehkkkjnhoanhndgkcackaf",
       getManifest: () => JSON.parse(fs.readFileSync(path.join(root, "extension/manifest.json"))),
+      async getPlatformInfo() {
+        if (state.platformError) throw new Error("Platform unavailable");
+        return { os: state.platform };
+      },
       onInstalled: event(), onStartup: event(), onMessage: event()
     }
   };
@@ -185,6 +207,89 @@ test("serializes a burst of 100 openings without over-closing existing tabs", as
   assert.equal(b.state.tabs.length, 5);
   assert.equal(b.state.removed.length, 98);
   assert.ok([1, 2, 3].every((id) => b.state.tabs.some((tab) => tab.id === id)));
+});
+
+test("Windows, macOS, Linux, and other operating systems never enforce or notify", async () => {
+  for (const platform of ["win", "mac", "linux", "android", "openbsd", "fuchsia"]) {
+    const b = browser({ platform, policy: { MaxTabs: 1 }, count: 12, local: { lastKnownMaxTabs: 1 } });
+    await b.idle();
+    await b.chrome.runtime.onInstalled.emit({ reason: "update" });
+    await b.chrome.runtime.onStartup.emit();
+    await Promise.all(Array.from({ length: 20 }, () => b.open()));
+    await b.setPolicy({ MaxTabs: 2 });
+    const diagnostics = await b.diagnostics();
+    assert.equal(diagnostics.active, false);
+    assert.equal(diagnostics.inactiveReason, "other-platform");
+    assert.equal(diagnostics.openTabs, undefined);
+    assert.equal(diagnostics.maxTabs, undefined);
+    assert.equal(b.state.tabs.length, 32);
+    assert.deepEqual(b.state.removed, []);
+    assert.equal(b.state.notificationAttempts, 0);
+    assert.equal(b.state.deviceChecks, 0);
+    assert.equal(b.state.policyReads, 0);
+    assert.equal(b.state.tabQueries, 0);
+    assert.equal(b.state.localReads, 0);
+    assert.equal(b.state.local.lastKnownMaxTabs, 1);
+    assert.equal(b.state.badge, "");
+  }
+});
+
+test("a school managed policy on personal/unaffiliated ChromeOS does not activate enforcement", async () => {
+  for (const deviceId of ["", "  ", undefined, null, 123]) {
+    const b = browser({ deviceId: deviceId === undefined ? "" : deviceId, policy: { MaxTabs: 1 }, count: 12, local: { lastKnownMaxTabs: 1 } });
+    await b.open();
+    assert.equal(b.state.tabs.length, 13);
+    assert.equal(b.state.notificationAttempts, 0);
+    const info = await b.diagnostics();
+    assert.equal(info.active, false);
+    assert.equal(info.inactiveReason, "unverified-device");
+    assert.equal(b.state.policyReads, 0);
+    assert.equal(b.state.tabQueries, 0);
+    assert.equal(b.state.localReads, 0);
+  }
+});
+
+test("unavailable enterprise API leaves unmanaged/unpacked installations inactive", async () => {
+  const b = browser({ count: 12 });
+  delete b.chrome.enterprise;
+  await b.open();
+  assert.equal(b.state.tabs.length, 13);
+  assert.equal((await b.diagnostics()).active, false);
+  assert.equal(b.state.notificationAttempts, 0);
+  assert.equal(b.state.tabQueries, 0);
+});
+
+test("platform and enrollment errors fail inactive and recover on the next event", async () => {
+  for (const failure of ["platformError", "enrollmentError"]) {
+    const b = browser({ policy: { MaxTabs: 1 }, count: 1 });
+    b.state[failure] = true;
+    await b.open();
+    const info = await b.diagnostics();
+    assert.equal(info.active, false);
+    assert.equal(info.inactiveReason, "verification-unavailable");
+    assert.equal(b.state.tabs.length, 2);
+    assert.equal(b.state.notificationAttempts, 0);
+    b.state[failure] = false;
+    const excess = await b.open();
+    assert.deepEqual(b.state.removed, [excess]);
+    assert.equal((await b.diagnostics()).active, true);
+  }
+});
+
+test("enrollment proof is checked once per worker and never stored or returned", async () => {
+  const deviceId = "private-device-directory-record";
+  const b = browser({ deviceId, policy: { MaxTabs: 1 }, count: 1 });
+  await b.open();
+  await b.open();
+  const info = await b.diagnostics();
+  assert.equal(info.active, true);
+  assert.equal(b.state.deviceChecks, 1);
+  assert.ok(!JSON.stringify(info).includes(deviceId));
+  assert.ok(!JSON.stringify(b.state.local).includes(deviceId));
+  assert.ok(!JSON.stringify(b.state.notifications).includes(deviceId));
+  b.startWorker();
+  await b.idle();
+  assert.equal(b.state.deviceChecks, 2);
 });
 
 test("preserves existing tabs at installation, startup, and policy reduction", async () => {
@@ -447,7 +552,7 @@ test("API failures do not prevent checks on subsequent new tabs", async () => {
 test("manifest references exist and Admin JSON matches the managed schema", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "extension/manifest.json")));
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.permissions, ["storage", "notifications"]);
+  assert.deepEqual(manifest.permissions, ["storage", "notifications", "enterprise.deviceAttributes"]);
   assert.equal(manifest.host_permissions, undefined);
   const schema = JSON.parse(fs.readFileSync(path.join(root, "extension", manifest.storage.managed_schema)));
   assert.equal(schema.type, "object");
