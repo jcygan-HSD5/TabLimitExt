@@ -2,6 +2,10 @@
 
 A basic Manifest V3 Chrome extension for managed Chromebooks. Set one tab limit using Google Admin Console JSON. There are no student controls, website rules, accounts, subscriptions, external services, or build dependencies.
 
+**Ready to deploy:** [Google Admin Console deployment guide](deployment/GOOGLE-ADMIN.md) · [Chrome Web Store submission text](deployment/WEB-STORE-LISTING.md) · [Privacy policy](PRIVACY.md) · [Download deployment kit](https://github.com/jcygan-HSD5/TabLimitExt/releases/tag/v1.0.0).
+
+The deployment kit includes the extension upload ZIP, Admin Console JSON/text files, store icon, screenshot instructions, and submission text. This route uses a private Chrome Web Store item; you upload the ZIP and Google handles packaging. You do not need to sign a CRX yourself. A real store screenshot, publication under your Google publisher account, and the managed Chromebook pilot remain to be completed.
+
 ## Behavior
 
 - Default limit: **10 tabs** if no valid administrator policy is supplied.
