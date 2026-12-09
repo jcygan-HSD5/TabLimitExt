@@ -24,7 +24,7 @@ test("direct deployment ID, version, public key, and update manifest agree", () 
   assert.ok(xml.includes(`appid="${id}"`));
   assert.ok(xml.includes(`version="${manifest.version}"`));
   assert.ok(xml.includes(`codebase="${config.downloadUrl}"`));
-  assert.ok(config.downloadUrl.endsWith(`/v${manifest.version}/in-house-tab-limit-${manifest.version}.crx`));
+  assert.ok(config.downloadUrl.endsWith(`/v${manifest.version}/hsd-tab-limit-${manifest.version}.crx`));
 });
 
 function event() {
@@ -35,9 +35,12 @@ function event() {
   };
 }
 
-function browser({ policy = {}, count = 0 } = {}) {
+function browser({ policy = {}, count = 0, local = {} } = {}) {
   const state = {
     policy,
+    local: { ...local },
+    notifications: [],
+    notificationAttempts: 0,
     tabs: Array.from({ length: count }, (_, index) => ({ id: index + 1, windowId: 1 })),
     removed: [],
     errors: [],
@@ -53,6 +56,20 @@ function browser({ policy = {}, count = 0 } = {}) {
           assert.equal(key, "MaxTabs");
           if (state.readError) throw new Error("Managed storage unavailable");
           return { ...state.policy };
+        }
+      },
+      local: {
+        async get() {
+          if (state.localReadError) throw new Error("Local storage unavailable");
+          return { ...state.local };
+        },
+        async set(values) {
+          if (state.localWriteError) throw new Error("Local storage write failed");
+          Object.assign(state.local, values);
+        },
+        async remove(key) {
+          if (state.localWriteError) throw new Error("Local storage write failed");
+          delete state.local[key];
         }
       },
       onChanged: event()
@@ -76,7 +93,24 @@ function browser({ policy = {}, count = 0 } = {}) {
       async setBadgeBackgroundColor() {},
       async setTitle({ title }) { state.title = title; }
     },
-    runtime: { onInstalled: event(), onStartup: event() }
+    notifications: {
+      create(id, options, callback) {
+        state.notificationAttempts++;
+        if (state.notificationError) {
+          chrome.runtime.lastError = { message: "Notifications unavailable" };
+          callback();
+          delete chrome.runtime.lastError;
+          return;
+        }
+        state.notifications.push({ id, ...options });
+        callback(id);
+      }
+    },
+    runtime: {
+      id: "mcolokmcdjehkkkjnhoanhndgkcackaf",
+      getManifest: () => JSON.parse(fs.readFileSync(path.join(root, "extension/manifest.json"))),
+      onInstalled: event(), onStartup: event(), onMessage: event()
+    }
   };
   let context;
   function startWorker() {
@@ -85,6 +119,7 @@ function browser({ policy = {}, count = 0 } = {}) {
     chrome.storage.onChanged = event();
     chrome.runtime.onInstalled = event();
     chrome.runtime.onStartup = event();
+    chrome.runtime.onMessage = event();
     context = vm.createContext({
       chrome,
       console: { error: (...args) => state.errors.push(args) }
@@ -96,6 +131,11 @@ function browser({ policy = {}, count = 0 } = {}) {
     state,
     chrome,
     startWorker,
+    diagnostics() {
+      return new Promise((resolve) => {
+        chrome.runtime.onMessage.emit({ type: "getDiagnostics" }, { id: chrome.runtime.id }, resolve);
+      });
+    },
     async idle() { await vm.runInContext("work", context); },
     async open(properties = {}) {
       const tab = { id: state.nextId++, windowId: 1, ...properties };
@@ -229,6 +269,123 @@ test("uses default if managed storage fails on a fresh worker", async () => {
   assert.equal(b.state.tabs.length, 10);
 });
 
+test("saved district limit survives worker/browser restart during a managed storage outage", async () => {
+  const b = browser({ count: 7, policy: { MaxTabs: 7 } });
+  await b.idle();
+  assert.equal(b.state.local.lastKnownMaxTabs, 7);
+  b.state.readError = true;
+  b.startWorker();
+  const excess = await b.open();
+  assert.equal(b.state.tabs.length, 7);
+  assert.deepEqual(b.state.removed, [excess]);
+  const status = await b.diagnostics();
+  assert.equal(status.maxTabs, 7);
+  assert.equal(status.policySource, "cached");
+  assert.equal(status.policyReadFailed, true);
+  assert.equal(b.state.badge, "7");
+  b.state.readError = false;
+  await b.setPolicy({ MaxTabs: 9 });
+  assert.equal(b.state.local.lastKnownMaxTabs, 9);
+  assert.equal((await b.diagnostics()).policySource, "managed");
+});
+
+test("successful policy removal or invalid policy clears the saved district limit", async () => {
+  for (const policy of [{}, { MaxTabs: 0 }, { MaxTabs: "7" }]) {
+    const b = browser({ policy: { MaxTabs: 7 } });
+    await b.idle();
+    await b.setPolicy(policy);
+    assert.equal(b.state.local.lastKnownMaxTabs, undefined);
+    b.state.readError = true;
+    b.startWorker();
+    await b.idle();
+    assert.equal(b.state.badge, "10");
+  }
+});
+
+test("a corrupt saved limit cannot replace the default during an outage", async () => {
+  for (const value of [0, -1, "7", true, 1.5, 2147483648]) {
+    const b = browser({ local: { lastKnownMaxTabs: value }, count: 10 });
+    b.state.readError = true;
+    await b.open();
+    assert.equal(b.state.tabs.length, 10);
+    assert.equal(b.state.badge, "10");
+  }
+});
+
+test("a failed cache write does not replace a valid current managed limit", async () => {
+  const b = browser({ policy: { MaxTabs: 7 }, count: 7 });
+  b.state.localWriteError = true;
+  await b.open();
+  assert.equal(b.state.tabs.length, 7);
+  assert.equal((await b.diagnostics()).maxTabs, 7);
+});
+
+test("notice appears only after blocking, once across bursts, restarts, updates, and policy changes", async () => {
+  const b = browser({ policy: { MaxTabs: 3 }, count: 2 });
+  await b.idle();
+  await b.open();
+  assert.equal(b.state.notifications.length, 0);
+  await Promise.all(Array.from({ length: 20 }, () => b.open()));
+  assert.equal(b.state.notifications.length, 1);
+  assert.equal(b.state.local.limitNoticeShown, true);
+  const notice = b.state.notifications[0];
+  assert.equal(notice.title, "HSD Tab Limit");
+  assert.match(notice.message, /district.*Chromebook/i);
+  assert.equal(notice.silent, true);
+  assert.equal(notice.requireInteraction, false);
+  b.startWorker();
+  await b.chrome.runtime.onStartup.emit();
+  await b.chrome.runtime.onInstalled.emit({ reason: "update" });
+  await b.open();
+  await b.setPolicy({ MaxTabs: 1 });
+  await b.open();
+  assert.equal(b.state.notifications.length, 1);
+  assert.equal(b.state.notificationAttempts, 1);
+});
+
+test("notification failure cannot stop enforcement or cause repeated notification attempts", async () => {
+  const b = browser({ policy: { MaxTabs: 1 }, count: 1 });
+  b.state.notificationError = true;
+  await b.open();
+  b.startWorker();
+  await b.open();
+  assert.equal(b.state.tabs.length, 1);
+  assert.equal(b.state.notificationAttempts, 1);
+});
+
+test("unavailable local persistence suppresses notifications instead of risking spam", async () => {
+  for (const failure of ["localReadError", "localWriteError"]) {
+    const b = browser({ policy: { MaxTabs: 1 }, count: 1 });
+    b.state[failure] = true;
+    await b.open();
+    b.startWorker();
+    await b.open();
+    assert.equal(b.state.tabs.length, 1);
+    assert.equal(b.state.notifications.length, 0);
+  }
+});
+
+test("diagnostics report current tabs, district policy source, and version without changing tabs", async () => {
+  const b = browser({ policy: { MaxTabs: 7 }, count: 4 });
+  const result = await b.diagnostics();
+  assert.equal(result.openTabs, 4);
+  assert.equal(result.maxTabs, 7);
+  assert.equal(result.policySource, "managed");
+  assert.equal(result.policyReadFailed, false);
+  assert.equal(result.version, b.chrome.runtime.getManifest().version);
+  assert.equal(b.state.tabs.length, 4);
+  assert.equal(b.state.notifications.length, 0);
+  assert.deepEqual(await b.chrome.runtime.onMessage.emit({ type: "getDiagnostics" }, { id: "another-extension" }, () => assert.fail()), [false]);
+});
+
+test("diagnostics return an error response when tab queries fail", async () => {
+  const b = browser();
+  b.state.queryError = true;
+  assert.match((await b.diagnostics()).error, /temporarily unavailable/);
+  b.state.queryError = false;
+  assert.equal((await b.diagnostics()).openTabs, 0);
+});
+
 test("API failures do not prevent checks on subsequent new tabs", async () => {
   for (const failure of ["queryError", "removeError"]) {
     const b = browser({ count: 10 });
@@ -246,7 +403,7 @@ test("API failures do not prevent checks on subsequent new tabs", async () => {
 test("manifest references exist and Admin JSON matches the managed schema", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "extension/manifest.json")));
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.permissions, ["storage"]);
+  assert.deepEqual(manifest.permissions, ["storage", "notifications"]);
   assert.equal(manifest.host_permissions, undefined);
   const schema = JSON.parse(fs.readFileSync(path.join(root, "extension", manifest.storage.managed_schema)));
   assert.equal(schema.type, "object");
@@ -255,7 +412,8 @@ test("manifest references exist and Admin JSON matches the managed schema", () =
   assert.equal(typeof policy.MaxTabs.Value, "number");
   assert.ok(policy.MaxTabs.Value >= schema.properties.MaxTabs.minimum);
   assert.ok(policy.MaxTabs.Value <= schema.properties.MaxTabs.maximum);
-  for (const filename of [manifest.background.service_worker, ...Object.values(manifest.icons)]) {
+  assert.equal(manifest.name, "HSD Tab Limit");
+  for (const filename of [manifest.background.service_worker, manifest.action.default_popup, "popup.js", "popup.css", ...Object.values(manifest.icons)]) {
     assert.ok(fs.existsSync(path.join(root, "extension", filename)), filename);
   }
 });

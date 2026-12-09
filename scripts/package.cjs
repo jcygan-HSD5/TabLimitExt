@@ -27,7 +27,7 @@ if (id !== config.extensionId || publicKey.toString("base64") !== manifest.key |
 
 const dist = path.join(root, "dist");
 fs.mkdirSync(dist, { recursive: true });
-const basename = `in-house-tab-limit-${manifest.version}`;
+const basename = `hsd-tab-limit-${manifest.version}`;
 const zipPath = path.join(dist, `${basename}.zip`);
 fs.rmSync(zipPath, { force: true });
 execFileSync("zip", ["-q", "-X", "-r", zipPath, ".", "-x", "*.DS_Store"], { cwd: extension });

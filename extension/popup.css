@@ -1,0 +1,15 @@
+:root { color-scheme: dark; font: 13px/1.5 system-ui, -apple-system, sans-serif; color: #f5f5f5; background: #151517; }
+* { box-sizing: border-box; }
+body { margin: 0; width: 330px; border-top: 5px solid #c52436; }
+header { display: flex; align-items: center; gap: 12px; padding: 20px 20px 16px; border-bottom: 1px solid #38383d; }
+header img { flex: 0 0 auto; }
+h1 { font-size: 18px; font-weight: 650; line-height: 1.25; margin: 0; }
+header p { margin: 3px 0 0; font-size: 12px; color: #b8b8c0; }
+main { padding: 4px 20px 18px; }
+dl { margin: 0; }
+dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 11px 0; border-bottom: 1px solid #303034; }
+dt { color: #c8c8ce; }
+dd { margin: 0; font-weight: 650; text-align: right; }
+#open-tabs, #district-limit { font-size: 20px; line-height: 1; }
+#status { margin: 15px 0 0; padding-left: 10px; border-left: 3px solid #c52436; color: #e2e2e6; font-size: 12px; }
+.note { margin: 13px 0 0; color: #aaaab4; font-size: 11px; }

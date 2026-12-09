@@ -2,6 +2,8 @@
 
 Use **Add Chrome app or extension by ID → From a custom URL**. The package and update manifest are hosted publicly on GitHub. There is no Chrome Web Store submission, developer account, review, screenshot, or manual packaging step for this deployment.
 
+Existing installations retain the same extension ID, custom update URL, and `MaxTabs` policy. Version 1.1.0 updates the name/colors and adds diagnostics, saved policy fallback, and the one-time district notification. The added `notifications` permission is used for that notice.
+
 ## Values to paste
 
 **Extension ID**
@@ -45,18 +47,22 @@ Google documents adding an extension by ID with a custom URL in its [app and ext
 
 ## Check a pilot Chromebook
 
-1. Sign in as a user in the selected OU. At `chrome://policy`, click **Reload policies** and confirm this extension's `MaxTabs` value has no policy error. At `chrome://extensions`, confirm **In-House Tab Limit** version **1.0.1** is installed.
+1. Sign in as a user in the selected OU. At `chrome://policy`, click **Reload policies** and confirm this extension's `MaxTabs` value has no policy error. At `chrome://extensions`, confirm **HSD Tab Limit** version **1.1.0** is installed.
 2. Start below the configured tab limit. Open tabs across multiple windows up to the limit; further new tabs should close. Close one tab and confirm one replacement can stay open.
-3. Change the policy number, save, and refresh policies. Verify the badge and new-tab behavior change.
+3. Click **HSD Tab Limit** in Chrome’s extensions menu (puzzle-piece icon) or its pinned toolbar icon. Confirm the read-only popup shows current tabs, district limit, policy source, and version.
+4. On the first blocked new-tab attempt, confirm one silent district performance notice appears. Repeated attempts and browser restarts should not create another notice in that profile. If the OS or Chrome has disabled notifications, enforcement still works.
+5. Change the policy number, save, and refresh policies. Verify the badge and new-tab behavior change.
 
 Existing tabs remain when the extension is installed or the limit is lowered; new tabs close until the count is below the limit. Excess tabs may briefly appear before closing. Verify your organization's Incognito/guest session settings so the intended browsing sessions are covered. The cap applies per Chrome profile.
+
+During managed-policy outages, the extension restores the last valid district limit from local storage. The popup labels this as saved policy. Deliberate policy removal or invalid policy on a successful read clears that fallback and uses 10.
 
 The automated suite and package/update checks are run before publishing. Managed Chromebook installation and policy delivery still require the pilot above; preparing the release does not change your tenant.
 
 ## Files and future updates
 
-The [v1.0.1 release](https://github.com/jcygan-HSD5/TabLimitExt/releases/tag/v1.0.1) contains the installable package, source ZIP, managed policy, and a handoff kit. You only need the ID, update URL, and policy JSON above for Admin Console.
+The [v1.1.0 release](https://github.com/jcygan-HSD5/TabLimitExt/releases/tag/v1.1.0) contains the installable package, source ZIP, managed policy, and a handoff kit. You only need the ID, update URL, and policy JSON above for Admin Console.
 
 `deployment/updates.xml` is the stable update endpoint. Future versions use the same extension ID and URL; increasing the manifest version, packaging with the same local key, uploading the new release, and updating the XML allows Chrome to receive updates. No Admin Console entry change is needed.
 
-The packaging key is retained locally at `.signing/tab-limit.pem` and excluded from Git and all release artifacts. Keep a private backup of it for future updates. `npm run package` uses Chrome's packager automatically; you do not need to perform a signing step in Chrome or obtain a certificate. Developers on another build machine can set `TAB_LIMIT_KEY_PATH` and `CHROME_BINARY`.
+The packaging key is retained locally at `.signing/tab-limit.pem` and excluded from Git and all release artifacts. Keep a private backup of it for future updates. A restricted IT-only Google Drive folder is suitable; do not grant students/public access or enable anyone-with-the-link sharing. The public `key` field in the extension manifest is the public identity key, not this private `.pem` file. `npm run package` uses Chrome's packager automatically; you do not need to perform a signing step in Chrome or obtain a certificate. Developers on another build machine can set `TAB_LIMIT_KEY_PATH` and `CHROME_BINARY`.

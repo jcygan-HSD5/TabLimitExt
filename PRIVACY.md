@@ -1,18 +1,18 @@
-# In-House Tab Limit privacy policy
+# HSD Tab Limit privacy policy
 
 Effective December 9, 2026.
 
-In-House Tab Limit limits how many Chrome tabs can be open in a profile. Your organization's administrator configures the limit through Chrome's managed extension policy.
+HSD Tab Limit limits how many Chrome tabs can be open in a profile. Your organization's administrator configures the limit through Chrome's managed extension policy.
 
 ## Information used by the extension
 
-The extension reads the administrator-provided `MaxTabs` policy and uses Chrome tab identifiers and the number of open tabs to decide whether a newly created tab exceeds the limit. This information is processed locally in memory. Chrome stores and delivers the organization's managed policy.
+The extension reads the administrator-provided `MaxTabs` policy and uses Chrome tab identifiers and the number of open tabs to decide whether a newly created tab exceeds the limit. Tab identifiers and counts are processed locally in memory. The last valid district tab limit is saved in extension-local storage so it remains available during a managed-policy read failure. Chrome stores and delivers the organization's managed policy.
 
 The extension does not request access to website contents, tab URLs, page titles, browsing history, or personal information. It does not use content scripts, cookies, analytics, advertising, external services, or remotely hosted executable code.
 
 ## Collection, sharing, and retention
 
-The extension does not collect, upload, sell, or share user data. It does not send network requests. It does not maintain a log of browsing activity or save tab identifiers. Diagnostic errors may be visible locally in Chrome's extension service worker console; the extension does not upload them.
+The extension does not collect, upload, sell, or share user data. It does not send network requests. It does not maintain a log of browsing activity or save tab identifiers. It saves only the last valid district limit and a boolean acknowledgement that its one-time notification has been attempted. The acknowledgement prevents repeated student notices across browser restarts and extension updates. This information remains local to the Chrome profile and is removed when the extension/profile data is removed. No sync storage is used. Diagnostic errors may be visible locally in Chrome's extension service worker console; the extension does not upload them.
 
 Chrome, Google Workspace, GitHub, and your organization may process information independently under their own policies. This policy describes only the extension's behavior.
 

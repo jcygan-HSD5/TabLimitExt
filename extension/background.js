@@ -1,38 +1,81 @@
 "use strict";
 
 const DEFAULT_MAX_TABS = 10;
+const CACHE_KEY = "lastKnownMaxTabs";
+const NOTICE_KEY = "limitNoticeShown";
 let maxTabs = DEFAULT_MAX_TABS;
 let policySource = "default";
+let policyReadFailed = false;
+let savedStateLoaded = false;
+let savedMaxTabs;
+let noticeShown = false;
 let work = Promise.resolve();
 
-// Serialize checks so simultaneous tab openings do not race each other.
-// A failed Chrome API call must not break subsequent event processing.
+function validLimit(value) {
+  return Number.isInteger(value) && value >= 1 && value <= 2147483647;
+}
+
+// Serialize openings, policy changes, and diagnostic requests.
 function enqueue(task) {
   work = work.then(task).catch((error) => {
-    console.error("In-House Tab Limit:", error);
+    console.error("HSD Tab Limit:", error);
   });
   return work;
 }
 
-async function readPolicy() {
+async function restoreSavedState() {
+  if (savedStateLoaded) return;
   try {
-    const policy = await chrome.storage.managed.get("MaxTabs");
-    const valid = Number.isInteger(policy.MaxTabs) &&
-      policy.MaxTabs >= 1 && policy.MaxTabs <= 2147483647;
-    maxTabs = valid ? policy.MaxTabs : DEFAULT_MAX_TABS;
-    policySource = valid ? "administrator policy" : "default";
+    const saved = await chrome.storage.local.get([CACHE_KEY, NOTICE_KEY]);
+    savedMaxTabs = validLimit(saved[CACHE_KEY]) ? saved[CACHE_KEY] : undefined;
+    if (savedMaxTabs !== undefined) {
+      maxTabs = savedMaxTabs;
+      policySource = "cached";
+    }
+    noticeShown = saved[NOTICE_KEY] === true;
+    savedStateLoaded = true;
   } catch (error) {
-    // Keep the last value read by this worker, or 10 on a fresh worker.
-    console.error("Could not read managed policy; keeping limit", maxTabs, error);
+    console.error("HSD Tab Limit: could not restore local state", error);
+  }
+}
+
+async function readPolicy() {
+  await restoreSavedState();
+  let policy;
+  try {
+    policy = await chrome.storage.managed.get("MaxTabs");
+    policyReadFailed = false;
+  } catch (error) {
+    policyReadFailed = true;
+    if (policySource === "managed") policySource = "cached";
+    console.error("HSD Tab Limit: policy unavailable; keeping limit", maxTabs, error);
+    return;
+  }
+
+  const managed = validLimit(policy.MaxTabs);
+  maxTabs = managed ? policy.MaxTabs : DEFAULT_MAX_TABS;
+  policySource = managed ? "managed" : "default";
+  try {
+    if (managed && savedMaxTabs !== maxTabs) {
+      await chrome.storage.local.set({ [CACHE_KEY]: maxTabs });
+      savedMaxTabs = maxTabs;
+    } else if (!managed) {
+      // A successful read with missing/invalid policy deliberately clears the
+      // cached district limit. An administrator removing policy is not an outage.
+      await chrome.storage.local.remove(CACHE_KEY);
+      savedMaxTabs = undefined;
+    }
+  } catch (error) {
+    // A persistence failure must not replace a valid current managed policy.
+    console.error("HSD Tab Limit: could not save policy state", error);
   }
 }
 
 async function showPolicy() {
-  await chrome.action.setBadgeBackgroundColor({ color: "#2457C5" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#B91C2C" });
   await chrome.action.setBadgeText({ text: String(maxTabs) });
-  await chrome.action.setTitle({
-    title: `Tab limit: ${maxTabs} (${policySource}). Close a tab before opening another at the limit.`
-  });
+  const source = { managed: "administrator policy", cached: "saved administrator policy", default: "default" }[policySource];
+  await chrome.action.setTitle({ title: `HSD Tab Limit: ${maxTabs} (${source}). Click for diagnostics.` });
 }
 
 async function refreshPolicy() {
@@ -40,27 +83,79 @@ async function refreshPolicy() {
   await showPolicy();
 }
 
+async function explainLimitOnce() {
+  // Persistent per-profile acknowledgement: no repeat on subsequent attempts,
+  // worker wakes, browser restarts, extension updates, or policy changes.
+  if (noticeShown || !savedStateLoaded) return;
+  noticeShown = true;
+  try {
+    await chrome.storage.local.set({ [NOTICE_KEY]: true });
+  } catch (error) {
+    // Without a durable marker, skip the notification rather than risk spam
+    // every time the worker restarts while local storage is unavailable.
+    console.error("HSD Tab Limit: could not save notice acknowledgement", error);
+    return;
+  }
+  try {
+    const options = {
+      type: "basic",
+      iconUrl: "icons/icon128.png",
+      title: "HSD Tab Limit",
+      message: "The district limits open tabs to help your Chromebook run smoothly. Close a tab before opening another.",
+      silent: true,
+      requireInteraction: false
+    };
+    // Callback form also supports Chrome 102–115 (Promise support came later).
+    await new Promise((resolve, reject) => {
+      chrome.notifications.create("hsd-tab-limit-notice", options, () => {
+        const error = chrome.runtime.lastError;
+        if (error) reject(new Error(error.message));
+        else resolve();
+      });
+    });
+  } catch (error) {
+    console.error("HSD Tab Limit: notification unavailable", error);
+  }
+}
+
 async function checkNewTab(tabId) {
   if (!Number.isInteger(tabId) || tabId < 0) return;
-
-  // Re-read on each opening, including after the MV3 worker wakes up.
   await readPolicy();
   const tabs = await chrome.tabs.query({});
   if (tabs.length <= maxTabs || !tabs.some((tab) => tab.id === tabId)) return;
 
-  // Close only the newly created tab. Never trim unrelated existing tabs.
-  // Chrome may reject removal if a tab has already closed or is being dragged;
-  // enqueue logs the error and allows later openings to be checked.
+  // Only close the new tab; never trim unrelated existing work.
   await chrome.tabs.remove(tabId);
+  await explainLimitOnce();
 }
 
-// Register listeners synchronously so Chrome can wake the service worker.
 chrome.tabs.onCreated.addListener((tab) => enqueue(() => checkNewTab(tab.id)));
 chrome.storage.onChanged.addListener((_changes, areaName) => {
   if (areaName === "managed") return enqueue(refreshPolicy);
 });
 chrome.runtime.onInstalled.addListener(() => enqueue(refreshPolicy));
 chrome.runtime.onStartup.addListener(() => enqueue(refreshPolicy));
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id || message?.type !== "getDiagnostics") return false;
+  enqueue(async () => {
+    try {
+      await refreshPolicy();
+      const tabs = await chrome.tabs.query({});
+      sendResponse({
+        openTabs: tabs.length,
+        maxTabs,
+        policySource,
+        policyReadFailed,
+        version: chrome.runtime.getManifest().version
+      });
+    } catch (error) {
+      console.error("HSD Tab Limit: diagnostics unavailable", error);
+      sendResponse({ error: "Diagnostics are temporarily unavailable. Close and reopen this panel to try again." });
+    }
+  });
+  return true;
+});
 
-// Initialization deliberately does not close any already-open tabs.
+// Listeners are registered synchronously, before restoring any persisted state.
+// Initialization deliberately preserves all already-open tabs.
 enqueue(refreshPolicy);

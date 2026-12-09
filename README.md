@@ -1,4 +1,4 @@
-# In-House Tab Limit
+# HSD Tab Limit
 
 A basic Chrome extension for managed Chromebooks. Set one tab limit using Google Admin Console JSON. Deploy directly from GitHub using **extension ID + custom update URL**.
 
@@ -30,7 +30,7 @@ Choose **Force install**, then set **Policy for extensions** to:
 
 Change `10` to the desired positive integer. Save and test on a pilot Chromebook. No Web Store submission, screenshots, or developer account is needed for this custom URL route. Packaging is already handled in the release files.
 
-[Full deployment instructions](deployment/GOOGLE-ADMIN.md) · [Copyable Admin Console values](deployment/admin-console-values.txt) · [Release files](https://github.com/jcygan-HSD5/TabLimitExt/releases/tag/v1.0.1) · [Privacy policy](PRIVACY.md).
+[Full deployment instructions](deployment/GOOGLE-ADMIN.md) · [Copyable Admin Console values](deployment/admin-console-values.txt) · [Release files](https://github.com/jcygan-HSD5/TabLimitExt/releases/tag/v1.1.0) · [Privacy policy](PRIVACY.md).
 
 ## Behavior
 
@@ -39,7 +39,8 @@ Change `10` to the desired positive integer. Save and test on a pilot Chromebook
 - Pinned, grouped, discarded, and ordinary tabs all count. The extension does not inspect URLs or contents.
 - When the limit is exceeded, the newly created tab closes. It can briefly appear because Chrome reports creation after it happens. This also applies to duplicated tabs, restored tabs reported as newly created, and tabs opened by websites.
 - Installing, reloading, restarting, or lowering the policy does **not** automatically close already-open tabs. If the profile already has 15 tabs and the new limit is 10, those 15 remain; new tabs close until the count is below 10.
-- The toolbar badge shows the configured **limit**, not the current count. Hover over it to see whether it came from administrator policy or the default.
+- The toolbar badge shows the configured **limit**, not the current count. Click **HSD Tab Limit** in Chrome’s extensions menu (the puzzle-piece icon), or click its pinned toolbar icon, to open a read-only diagnostic popup. It shows current tabs, district limit, policy source, and installed version. GoGuardian may impose a lower classroom limit.
+- The first successfully blocked new-tab attempt triggers one silent notification explaining the district’s performance limit. A local per-profile acknowledgement prevents repeats on later attempts, browser restarts, extension updates, and policy changes. No notification appears merely from opening the diagnostic popup.
 - Managed policy changes apply as Chrome delivers them. Each new-tab check reads policy again, including after the background worker wakes up.
 
 The cap is per Chrome profile rather than a device-wide total across separate users, browsers, Android apps, or Linux apps. Incognito tabs are accessible only when the extension is allowed in Incognito. Configure your organization's Incognito/guest sessions so the intended browsing sessions are covered. Regular-profile force-installation alone does not grant Incognito access.
@@ -50,7 +51,7 @@ The cap is per Chrome profile rather than a device-wide total across separate us
 
 Use the capitalized `Value` wrapper shown above in Admin Console. Chrome exposes the managed value inside the extension as `{ "MaxTabs": 10 }`. Set this under the extension's **Policy for extensions** field, separate from browser installation policy. Different user OUs/groups can receive different limits.
 
-If reading managed storage fails, the worker retains its last successfully read limit, or 10 on a fresh worker. Chrome tab-query/removal failures are logged locally; a failed check can leave that particular tab open while later new tabs are still checked.
+The last valid administrator limit is saved locally and restored before policy is read after a worker/browser restart. If managed storage is unavailable, that saved limit remains in effect and the diagnostic popup labels it as saved policy. A successful read with missing/invalid policy deliberately clears the saved value and returns to 10. If no saved limit exists during an outage, 10 is used. Chrome tab-query/removal failures are logged locally; a failed check can leave that particular tab open while later new tabs are still checked.
 
 ## Local testing and development
 
@@ -67,8 +68,8 @@ For updates, keep the same key, increment the version, update `deployment/admin-
 
 ## Privacy and validation
 
-Only the `storage` permission is requested. There are no host permissions, content scripts, browsing-history access, analytics, remote requests, or externally loaded executable code. Chrome's Tabs API counts and closes tabs without requesting the broader `tabs` permission that exposes sensitive metadata. Tab identifiers and the current limit are processed locally in memory. See [PRIVACY.md](PRIVACY.md).
+The `storage` permission reads managed policy and saves the last valid district limit and a one-time notification acknowledgement locally. The `notifications` permission displays that single district notice. There are no host permissions, content scripts, browsing-history access, analytics, remote requests, or externally loaded executable code. Chrome's Tabs API counts and closes tabs without requesting the broader `tabs` permission that exposes sensitive metadata. Tab identifiers/counts are processed locally in memory; only the saved district limit and notification acknowledgement persist locally. See [PRIVACY.md](PRIVACY.md).
 
-Automated tests cover shared limits, rapid concurrent openings, worker startup, managed policy changes, invalid settings, and API failures. Package checks verify identity, signature, archive integrity, and update metadata. Managed Chromebook installation and policy delivery still need a pilot; releasing the files does not change your Google tenant.
+Automated tests cover shared limits, rapid concurrent openings, worker startup, persistent policy fallback, one-time notification suppression, read-only diagnostics, managed policy changes, invalid settings, and API failures. Package checks verify identity, signature, archive integrity, and update metadata. Managed Chromebook installation and policy delivery still need a pilot; releasing the files does not change your Google tenant.
 
 References: Google's [custom URL installation instructions](https://support.google.com/chrome/a/answer/6177447?hl=en), [self-hosted update settings](https://support.google.com/chrome/a/answer/11190170?hl=en), and [managed policy format](https://new.chromium.org/administrators/configuring-policy-for-extensions/).

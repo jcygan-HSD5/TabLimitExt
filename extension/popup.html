@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HSD Tab Limit</title>
+    <link rel="stylesheet" href="popup.css">
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon48.png" width="40" height="40" alt="">
+      <div><h1>HSD Tab Limit</h1><p>Diagnostics</p></div>
+    </header>
+    <main>
+      <dl>
+        <div><dt>Open tabs</dt><dd id="open-tabs">—</dd></div>
+        <div><dt>District limit</dt><dd id="district-limit">—</dd></div>
+        <div><dt>Policy source</dt><dd id="policy-source">Loading…</dd></div>
+        <div><dt>Version</dt><dd id="version">—</dd></div>
+      </dl>
+      <p id="status" role="status" aria-live="polite">Checking policy…</p>
+      <p class="note">Counts all Chrome windows in this profile. GoGuardian may apply a lower classroom limit.</p>
+    </main>
+  </body>
+</html>
